@@ -1,6 +1,7 @@
 #import "../../YTKACE.h"
 #import "../../Runtime/Preferences.h"
 #import "../../UI/Notice.h"
+#import "OpenLink.h"
 
 #import <Photos/Photos.h>
 #import <UIKit/UIKit.h>
@@ -368,6 +369,10 @@ static CGSize YTKACENativePoints(UIImage *image) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{ target = [YTKACEAvatarTarget new]; });
     return target;
+}
+
+- (BOOL)gestureRecognizer:(__unused UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
+    return !YTKACEHomeOpenLinkOwnsTouchView(touch.view);
 }
 
 - (void)avatarHeld:(UILongPressGestureRecognizer *)gesture {

@@ -245,6 +245,14 @@ BOOL YTKACEIsHomeOpenLinkGesture(UIGestureRecognizer *gesture) {
     return [gesture isKindOfClass:YTKACEHomeLinkHold.class];
 }
 
+BOOL YTKACEHomeOpenLinkOwnsTouchView(UIView *view) {
+    if (!YTKACEFeatureEnabled(@"YTKACE.Preference.Tabs.HoldHomeOpenLink")) return NO;
+    for (UIView *current = view; current != nil; current = current.superview) {
+        if (objc_getAssociatedObject(current, YTKACEHomeMenuGestureKey) != nil) return YES;
+    }
+    return NO;
+}
+
 @interface YTKACEHomeLinkPopover : UIViewController
 @property(nonatomic, weak) UIView *homeTab;
 @property(nonatomic, weak) UIView *selectedTab;
