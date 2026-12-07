@@ -2402,6 +2402,7 @@ static void YTKACEUpdateGlassPill(UIView *bar, UIVisualEffectView *glass) {
 @interface YTKACEGlassSlideHandler : NSObject <UIGestureRecognizerDelegate>
 @property (nonatomic, assign) BOOL dragging;
 @property (nonatomic, assign) BOOL lifted;
+@property (nonatomic, assign) BOOL waitingForHomeDrag;
 @property (nonatomic, assign) CGPoint startPoint;
 @property (nonatomic, assign) CGFloat restingWidth;
 @property (nonatomic, assign) CFTimeInterval pressStart;
@@ -2415,6 +2416,7 @@ static void YTKACEUpdateGlassPill(UIView *bar, UIVisualEffectView *glass) {
 @property (nonatomic, assign) NSUInteger pressID;
 + (instancetype)sharedHandler;
 - (void)handlePress:(UILongPressGestureRecognizer *)gesture;
+- (void)restoreDragTint;
 - (void)attachMagnifierToLens:(UIView *)lens bar:(UIView *)bar;
 @end
 
@@ -2889,15 +2891,15 @@ static UIView *YTKACEInlinePlayerBar(UIView *bar);
         self.lifted = NO;
         self.restingWidth = CGRectGetWidth(restingFrame);
         self.touchedItem = [self pivotItemNearX:point.x inView:bar bar:bar];
+        self.waitingForHomeDrag =
+            [YTKACEPivotItemIdentifier(self.touchedItem) isEqualToString:@"FEwhat_to_watch"] &&
+            YTKACEFeatureEnabled(@"YTKACE.Preference.Tabs.HoldHomeOpenLink");
         self.heldButton = nil;
         self.pressID += 1;
-        UIView *selected = YTKACESelectedPivotItem(bar);
-        BOOL same = self.touchedItem == selected;
         for (UIView *subview in bar.subviews.copy) {
             if ([NSStringFromClass(subview.class) containsString:@"DestOutView"]) [subview removeFromSuperview];
         }
-        (void)same;
-        if (self.touchedItem != nil) {
+        if (self.touchedItem != nil && !self.waitingForHomeDrag) {
             [self liftLens:lens bar:bar size:CGSizeMake(width, height) center:center];
         }
         return;
@@ -2910,7 +2912,10 @@ static UIView *YTKACEInlinePlayerBar(UIView *bar);
             self.lastX = point.x;
             self.lastMove = now;
         }
-        if (!self.dragging && fabs(point.x - self.startPoint.x) > 4.0) {
+        CGFloat dx = fabs(point.x - self.startPoint.x);
+        CGFloat dy = point.y - self.startPoint.y;
+        BOOL moved = dx > 4.0 && (!self.waitingForHomeDrag || dx * dx + dy * dy > 100.0);
+        if (!self.dragging && moved) {
             self.dragging = YES;
             if (YTKACETintMode != 0 && selectedNow != nil) {
                 self.dragTintItem = selectedNow;
@@ -2949,6 +2954,7 @@ static UIView *YTKACEInlinePlayerBar(UIView *bar);
                                      OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             UIView *tapped = self.touchedItem;
             if (gesture.state == UIGestureRecognizerStateEnded && tapped != nil &&
+                !self.waitingForHomeDrag &&
                 YTKACEPivotItemIdentifier(tapped) != nil && tapped != YTKACECurrentPivotItem(bar)) {
                 YTKACESelectPivotItem(tapped);
             }
@@ -3138,6 +3144,16 @@ static UIView *YTKACEGlassBarForTab(UIView *tab) {
     return nil;
 }
 
+UIView *YTKACESelectedTabForHomeOpenLink(UIView *tab) {
+    for (UIView *view = tab.superview; view != nil; view = view.superview) {
+        if ([view isKindOfClass:NSClassFromString(@"YTPivotBarView")] ||
+            [view isKindOfClass:NSClassFromString(@"YTFloatingPivotBarView")]) {
+            return YTKACESelectedPivotItem(view);
+        }
+    }
+    return nil;
+}
+
 CGRect YTKACEHomeOpenLinkPopoverAnchor(UIView *tab, UIWindow *window) {
     CGRect frame = [tab convertRect:tab.bounds toView:window];
     CGFloat top = CGRectGetMinY(frame);
@@ -3153,8 +3169,10 @@ CGRect YTKACEHomeOpenLinkPopoverAnchor(UIView *tab, UIWindow *window) {
 
 void YTKACECancelHomeOpenLinkTabSlide(UIView *tab) {
     UIView *bar = YTKACEGlassBarForTab(tab);
+    if (bar == nil) return;
+    YTKACEGlassSlideHandler *handler = [YTKACEGlassSlideHandler sharedHandler];
     for (UIGestureRecognizer *recognizer in bar.gestureRecognizers) {
-        if (recognizer.delegate == [YTKACEGlassSlideHandler sharedHandler] &&
+        if (recognizer.delegate == handler &&
             (recognizer.state == UIGestureRecognizerStateBegan ||
              recognizer.state == UIGestureRecognizerStateChanged)) {
             recognizer.enabled = NO;
@@ -3162,6 +3180,7 @@ void YTKACECancelHomeOpenLinkTabSlide(UIView *tab) {
             break;
         }
     }
+    [handler restoreDragTint];
 }
 
 static void YTKACEInstallGlassSlide(UIView *bar) {

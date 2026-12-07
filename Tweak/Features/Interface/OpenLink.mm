@@ -246,10 +246,12 @@ BOOL YTKACEIsHomeOpenLinkGesture(UIGestureRecognizer *gesture) {
 
 @interface YTKACEHomeLinkPopover : UIViewController
 @property(nonatomic, weak) UIView *homeTab;
+@property(nonatomic, weak) UIView *selectedTab;
 @end
 
 @implementation YTKACEHomeLinkPopover {
     UIViewTintAdjustmentMode _previousTintMode;
+    UIViewTintAdjustmentMode _previousSelectedTintMode;
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -257,11 +259,17 @@ BOOL YTKACEIsHomeOpenLinkGesture(UIGestureRecognizer *gesture) {
     UIView *tab = self.homeTab;
     _previousTintMode = tab.tintAdjustmentMode;
     tab.tintAdjustmentMode = UIViewTintAdjustmentModeNormal;
+    UIView *selected = self.selectedTab;
+    if (selected != tab) {
+        _previousSelectedTintMode = selected.tintAdjustmentMode;
+        selected.tintAdjustmentMode = UIViewTintAdjustmentModeNormal;
+    }
 }
 
 - (void)viewDidDisappear:(BOOL)animated {
     [super viewDidDisappear:animated];
     self.homeTab.tintAdjustmentMode = _previousTintMode;
+    if (self.selectedTab != self.homeTab) self.selectedTab.tintAdjustmentMode = _previousSelectedTintMode;
 }
 
 @end
@@ -313,6 +321,7 @@ BOOL YTKACEIsHomeOpenLinkGesture(UIGestureRecognizer *gesture) {
     if (presenter == nil || presenter.presentedViewController != nil) return;
     YTKACEHomeLinkPopover *menu = [YTKACEHomeLinkPopover new];
     menu.homeTab = tab;
+    menu.selectedTab = YTKACESelectedTabForHomeOpenLink(tab);
     menu.modalPresentationStyle = UIModalPresentationPopover;
     menu.preferredContentSize = CGSizeMake(212, 48);
     menu.view.backgroundColor = UIColor.secondarySystemBackgroundColor;
