@@ -1490,6 +1490,7 @@ static void YTKACECollectLabels(UIView *view, NSMutableArray<UILabel *> *labels)
 
 static void YTKACEApplyTabTint(UIView *item) {
     BOOL tinted = YTKACETintMode != 0 && YTKACEPivotItemSelected(item);
+    BOOL dragOut = [objc_getAssociatedObject(item, YTKACETabDragOutAssociation) boolValue];
     NSMutableArray<UILabel *> *labels = [NSMutableArray array];
     YTKACECollectLabels(item, labels);
     for (UILabel *label in labels) {
@@ -1506,7 +1507,7 @@ static void YTKACEApplyTabTint(UIView *item) {
             objc_setAssociatedObject(label, YTKACENativeTextColorAssociation, native,
                                      OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
-        YTKACESetLabelColor(label, tinted ? YTKACETintColor : native);
+        YTKACESetLabelColor(label, tinted ? YTKACETintColor : (dragOut ? (native ?: YTKACETabForegroundColor(item)) : native));
     }
     BOOL avatar = [YTKACEPivotItemIdentifier(item) isEqualToString:@"FElibrary"] &&
         YTKACEFindPhotoView(item) != nil;
@@ -1516,6 +1517,11 @@ static void YTKACEApplyTabTint(UIView *item) {
         if (tintIcon && [custom isKindOfClass:UIImageView.class]) custom.tintColor = YTKACETintColor;
     }
     UIImageView *icon = YTKACEFindImageView(item);
+    if (dragOut && YTKACETintMode == 2 && !avatar) {
+        icon.tintColor = YTKACETabForegroundColor(item);
+    } else if (YTKACEStencilRendering && tintIcon && icon.image.renderingMode == UIImageRenderingModeAlwaysTemplate) {
+        icon.tintColor = YTKACETintColor;
+    }
     NSArray *native = icon != nil ? objc_getAssociatedObject(icon, YTKACENativeIconAssociation) : nil;
     if (native == nil) return;
     objc_setAssociatedObject(icon, YTKACENativeIconAssociation, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -1526,7 +1532,8 @@ static void YTKACEApplyTabTint(UIView *item) {
 static IMP OriginalIconTintSelected;
 
 static UIColor *YTKACEIconTintSelected(UIView *receiver, SEL selector) {
-    if (YTKACETintMode == 2 && ![YTKACEPivotItemIdentifier(receiver) isEqualToString:@"FElibrary"]) {
+    if (YTKACETintMode == 2 && ![objc_getAssociatedObject(receiver, YTKACETabDragOutAssociation) boolValue] &&
+        ![YTKACEPivotItemIdentifier(receiver) isEqualToString:@"FElibrary"]) {
         return YTKACETintColor;
     }
     return OriginalIconTintSelected == NULL ? nil
@@ -2356,6 +2363,7 @@ static void YTKACEUpdateGlassPill(UIView *bar, UIVisualEffectView *glass) {
 @property (nonatomic, assign) CGFloat velocityX;
 @property (nonatomic, assign) CGFloat anchorX;
 @property (nonatomic, weak) UIView *touchedItem;
+@property (nonatomic, weak) UIView *dragTintItem;
 @property (nonatomic, weak) UIControl *heldButton;
 @property (nonatomic, assign) NSUInteger pressID;
 + (instancetype)sharedHandler;
@@ -2630,6 +2638,7 @@ static UIView *YTKACEInlinePlayerBar(UIView *bar);
     for (UIView *item in YTKACESortedPivotItems(bar)) {
         if ([objc_getAssociatedObject(item, YTKACETabDragOutAssociation) boolValue]) {
             objc_setAssociatedObject(item, YTKACETabDragOutAssociation, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            YTKACEApplyTabTint(item);
             [draggedOut addObject:item];
         }
     }
@@ -2649,6 +2658,7 @@ static UIView *YTKACEInlinePlayerBar(UIView *bar);
     }
     for (UIView *item in draggedOut) {
         objc_setAssociatedObject(item, YTKACETabDragOutAssociation, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        YTKACEApplyTabTint(item);
     }
     avatar.hidden = avatarHidden;
     YTKACEStencilRendering = NO;
@@ -2787,6 +2797,15 @@ static UIView *YTKACEInlinePlayerBar(UIView *bar);
     YTKACELensSpring(0.4, 0.15, 0.0, ^{ lens.center = center; });
 }
 
+- (void)restoreDragTint {
+    UIView *item = self.dragTintItem;
+    if (item == nil) return;
+    self.dragTintItem = nil;
+    objc_setAssociatedObject(item, YTKACETabDragOutAssociation, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    YTKACERestyleSelectedTab(item);
+    YTKACEApplyPivotItemPresentation(item);
+}
+
 - (void)handleSystemLens:(UIView *)lens gesture:(UILongPressGestureRecognizer *)gesture
                      bar:(UIView *)bar glass:(UIView *)glass {
     UIView *host = lens.superview ?: bar;
@@ -2811,6 +2830,7 @@ static UIView *YTKACEInlinePlayerBar(UIView *bar);
     CGPoint center = [bar convertPoint:CGPointMake(centerX, CGRectGetMidY(glass.frame)) toView:host];
     CFTimeInterval now = CACurrentMediaTime();
     if (gesture.state == UIGestureRecognizerStateBegan) {
+        [self restoreDragTint];
         objc_setAssociatedObject(lens, YTKACEPivotBarFadedAssociation, [NSObject new],
                                  OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         self.pressStart = now;
@@ -2845,6 +2865,12 @@ static UIView *YTKACEInlinePlayerBar(UIView *bar);
         }
         if (!self.dragging && fabs(point.x - self.startPoint.x) > 4.0) {
             self.dragging = YES;
+            if (YTKACETintMode != 0 && selectedNow != nil) {
+                self.dragTintItem = selectedNow;
+                objc_setAssociatedObject(selectedNow, YTKACETabDragOutAssociation, @YES,
+                                         OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                YTKACEApplyPivotItemPresentation(selectedNow);
+            }
             if (!gesture.cancelsTouchesInView) {
                 self.heldButton = [self buttonForItem:self.touchedItem];
             }
@@ -2865,16 +2891,10 @@ static UIView *YTKACEInlinePlayerBar(UIView *bar);
     BOOL dragging = self.dragging;
     self.pressID += 1;
     YTKACESetBarExpanded(bar, NO);
-    UIView *draggedFrom = self.touchedItem;
-    if ([objc_getAssociatedObject(draggedFrom, YTKACETabDragOutAssociation) boolValue]) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            objc_setAssociatedObject(draggedFrom, YTKACETabDragOutAssociation, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            YTKACEApplyPivotItemPresentation(draggedFrom);
-        });
-    }
     UIControl *heldButton = self.heldButton;
     self.heldButton = nil;
     if (!self.lifted) {
+        [self restoreDragTint];
         BOOL bump = !dragging && gesture.state == UIGestureRecognizerStateEnded &&
             self.touchedItem != nil && self.touchedItem == YTKACECurrentPivotItem(bar);
         if (!bump) {
@@ -2926,6 +2946,10 @@ static UIView *YTKACEInlinePlayerBar(UIView *bar);
         : lens.frame;
     __weak UIView *weakLens = lens;
     CGPoint slide = CGPointMake(CGRectGetMidX(target), CGRectGetMidY(target));
+    NSUInteger pressID = self.pressID;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (self.pressID == pressID) [self restoreDragTint];
+    });
     YTKACELensSpring(0.4, 0.15, 0.0, ^{
         lens.center = slide;
         YTKACESyncLensMask(lens);
@@ -2936,6 +2960,7 @@ static UIView *YTKACEInlinePlayerBar(UIView *bar);
         UIView *copy = objc_getAssociatedObject(lowering, YTKACEPivotBarMagnifyAssociation);
         copy.hidden = YES;
         YTKACEClearLensHole(lowering);
+        if (self.pressID == pressID) [self restoreDragTint];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             UIView *settled = weakLens;
             if (settled != nil && objc_getAssociatedObject(settled, YTKACEPivotBarFadedAssociation) == token) {
