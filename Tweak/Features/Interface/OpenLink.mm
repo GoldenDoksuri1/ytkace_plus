@@ -324,7 +324,8 @@ BOOL YTKACEIsHomeOpenLinkGesture(UIGestureRecognizer *gesture) {
     menu.selectedTab = YTKACESelectedTabForHomeOpenLink(tab);
     menu.modalPresentationStyle = UIModalPresentationPopover;
     menu.preferredContentSize = CGSizeMake(212, 48);
-    menu.view.backgroundColor = UIColor.secondarySystemBackgroundColor;
+    UIColor *menuBackground = UIColor.secondarySystemBackgroundColor;
+    menu.view.backgroundColor = menuBackground;
 
     UIButtonConfiguration *configuration = [UIButtonConfiguration plainButtonConfiguration];
     configuration.title = YTKACELocalized(@"Open Copied Link");
@@ -349,6 +350,11 @@ BOOL YTKACEIsHomeOpenLinkGesture(UIGestureRecognizer *gesture) {
 
     UIPopoverPresentationController *popover = menu.popoverPresentationController;
     popover.delegate = self;
+    if (YTKACEFeatureEnabled(@"YTKACE.Preference.Tabs.LabelsHidden")) {
+        // Also cover the system popover chrome, including its arrow.
+        popover.backgroundColor = menuBackground;
+        menu.view.opaque = YES;
+    }
     popover.sourceView = window;
     popover.sourceRect = YTKACEHomeOpenLinkPopoverAnchor(tab, window);
     popover.permittedArrowDirections = UIPopoverArrowDirectionDown;
