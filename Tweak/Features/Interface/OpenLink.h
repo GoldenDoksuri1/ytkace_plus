@@ -7,4 +7,5 @@ BOOL YTKACEIsHomeOpenLinkGesture(UIGestureRecognizer *gesture);
 CGRect YTKACEHomeOpenLinkPopoverAnchor(UIView *tab, UIWindow *window);
 UIView *YTKACESelectedTabForHomeOpenLink(UIView *tab);
 void YTKACECancelHomeOpenLinkTabSlide(UIView *tab);
+UIVisualEffect *YTKACEMakeGlassEffect(BOOL interactive);
 BOOL YTKACEOpenRegularVideo(NSString *videoID, UIView *view);

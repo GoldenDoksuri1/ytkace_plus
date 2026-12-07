@@ -3,6 +3,7 @@
 // channels are sent as YouTube's own commands, so they don't depend on the
 // app's URL handler; other links go to it directly.
 #import "OpenLink.h"
+#import "../../YTKACE.h"
 #import "../../Runtime/Localization.h"
 #import "../../Runtime/Preferences.h"
 #import "../Downloads/DownloadLog.h"
@@ -326,6 +327,17 @@ BOOL YTKACEIsHomeOpenLinkGesture(UIGestureRecognizer *gesture) {
     menu.preferredContentSize = CGSizeMake(212, 48);
     UIColor *menuBackground = UIColor.secondarySystemBackgroundColor;
     menu.view.backgroundColor = menuBackground;
+    if (YTKACETabBarGlassMode() == 2 && YTKACELiquidGlassAvailable()) {
+        UIVisualEffect *effect = YTKACEMakeGlassEffect(NO);
+        if (effect != nil) {
+            menu.view.backgroundColor = UIColor.clearColor;
+            UIVisualEffectView *glass = [[UIVisualEffectView alloc] initWithEffect:effect];
+            glass.frame = menu.view.bounds;
+            glass.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            glass.userInteractionEnabled = NO;
+            [menu.view addSubview:glass];
+        }
+    }
 
     UIButtonConfiguration *configuration = [UIButtonConfiguration plainButtonConfiguration];
     configuration.title = YTKACELocalized(@"Open Copied Link");
@@ -350,11 +362,6 @@ BOOL YTKACEIsHomeOpenLinkGesture(UIGestureRecognizer *gesture) {
 
     UIPopoverPresentationController *popover = menu.popoverPresentationController;
     popover.delegate = self;
-    if (YTKACEFeatureEnabled(@"YTKACE.Preference.Tabs.LabelsHidden")) {
-        // Also cover the system popover chrome, including its arrow.
-        popover.backgroundColor = menuBackground;
-        menu.view.opaque = YES;
-    }
     popover.sourceView = window;
     popover.sourceRect = YTKACEHomeOpenLinkPopoverAnchor(tab, window);
     popover.permittedArrowDirections = UIPopoverArrowDirectionDown;

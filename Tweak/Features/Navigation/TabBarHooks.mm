@@ -664,6 +664,20 @@ static id YTKACELabeledTab(id item) {
     return supported;
 }
 
+static id YTKACEHomeIconOnlyTabForLinkHold(id item) {
+    if (!YTKACEFeatureEnabled(@"YTKACE.Preference.Tabs.LabelsHidden") ||
+        !YTKACEFeatureEnabled(@"YTKACE.Preference.Tabs.HoldHomeOpenLink") ||
+        YTKACEOneofCase(item, @"items") != YTKACEIconOnlyItemCase) return item;
+    id renderer = YTKACEValue(item, @"pivotBarIconOnlyItemRenderer");
+    if (![YTKACEValue(renderer, @"pivotIdentifier") isEqual:@"FEwhat_to_watch"] ||
+        !YTKACETabFieldSet(renderer, @"onLongPress")) return item;
+    id updated = [item copy];
+    id updatedRenderer = YTKACEValue(updated, @"pivotBarIconOnlyItemRenderer");
+    if (updatedRenderer == renderer) return item;
+    YTKACESetValue(updatedRenderer, @"setOnLongPress:", nil);
+    return updated;
+}
+
 static void YTKACEFillEmptyTabTitle(id item) {
     if (YTKACEFeatureEnabled(@"YTKACE.Preference.Tabs.LabelsHidden")) return;
     id renderer = YTKACEValue(item, @"pivotBarItemRenderer");
@@ -716,7 +730,7 @@ static void YTKACESetPivotRenderer(id receiver, SEL selector, id renderer) {
                     continue;
                 }
                 if (YTKACEMasterEnabled()) {
-                    candidate = YTKACELabeledTab(candidate);
+                    candidate = YTKACELabeledTab(YTKACEHomeIconOnlyTabForLinkHold(candidate));
                     YTKACEApplyTabName(candidate, token);
                 }
                 [filtered addObject:candidate];
@@ -1906,7 +1920,7 @@ static NSHashTable<UIView *> *YTKACEPivotFadedViews(UIView *bar) {
     return faded;
 }
 
-static UIVisualEffect *YTKACEMakeGlassEffect(BOOL interactive) {
+UIVisualEffect *YTKACEMakeGlassEffect(BOOL interactive) {
     Class effectClass = NSClassFromString(@"UIGlassEffect");
     SEL styleSelector = NSSelectorFromString(@"effectWithStyle:");
     UIVisualEffect *effect = [effectClass respondsToSelector:styleSelector]
@@ -3181,6 +3195,15 @@ void YTKACECancelHomeOpenLinkTabSlide(UIView *tab) {
         }
     }
     [handler restoreDragTint];
+    UIView *lens = objc_getAssociatedObject(bar, YTKACEPivotBarPillAssociation);
+    UIView *copy = lens == nil ? nil : objc_getAssociatedObject(lens, YTKACEPivotBarMagnifyAssociation);
+    if (copy != nil) {
+        handler.pressID += 1;
+        [copy removeFromSuperview];
+        YTKACELensSetObject(lens, @"setLiftedContentView:", nil);
+        objc_setAssociatedObject(lens, YTKACEPivotBarMagnifyAssociation, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        YTKACEClearLensHole(lens);
+    }
 }
 
 static void YTKACEInstallGlassSlide(UIView *bar) {
