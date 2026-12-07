@@ -3073,7 +3073,8 @@ CGRect YTKACEHomeOpenLinkPopoverAnchor(UIView *tab, UIWindow *window) {
     UIView *glass = bar == nil ? nil : objc_getAssociatedObject(bar, YTKACEPivotBarGlassAssociation);
     if (glass != nil) {
         CGRect glassFrame = [glass convertRect:glass.bounds toView:window];
-        top = MIN(top, CGRectGetMinY(glassFrame)) - 6.0;
+        // A downward arrow points to the bottom edge of its source rect.
+        top = CGRectGetMinY(glassFrame) - 1.0;
     }
     return CGRectMake(CGRectGetMidX(frame), MAX(0, top), 1, 1);
 }
