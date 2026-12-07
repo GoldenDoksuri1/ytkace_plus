@@ -2097,8 +2097,6 @@ static void YTKACELensSpring(NSTimeInterval response, CGFloat bounce, CGFloat ve
 static const void *YTKACEPivotBarExpandedAssociation = &YTKACEPivotBarExpandedAssociation;
 
 static const void *YTKACEPivotBarMinimizedAssociation = &YTKACEPivotBarMinimizedAssociation;
-static const void *YTKACEPivotBarMiniAppliedAssociation = &YTKACEPivotBarMiniAppliedAssociation;
-static const void *YTKACEPivotBarMiniMaskAssociation = &YTKACEPivotBarMiniMaskAssociation;
 static NSString *const YTKACEMinimizeKey = @"YTKACE.Preference.Tabs.GlassMinimize";
 static __weak UIView *YTKACEMinimizeBar;
 static BOOL YTKACEMinimizeEnabled;
@@ -2188,223 +2186,18 @@ static void YTKACESetBarScale(UIView *bar, CGFloat scale, NSTimeInterval respons
     [layer addAnimation:animation forKey:@"ytkace.scale"];
 }
 
-static const void *YTKACEPivotBarMiniIconAssociation = &YTKACEPivotBarMiniIconAssociation;
-static const void *YTKACEPivotBarMiniIconRectAssociation = &YTKACEPivotBarMiniIconRectAssociation;
-static NSTimeInterval YTKACEMiniMaskResponse;
-static CGFloat YTKACEMiniMaskDamping;
-
-static void YTKACESpringLayer(CALayer *layer, NSString *key, id from, id to, NSTimeInterval response, CGFloat damping) {
-    CASpringAnimation *animation = [CASpringAnimation animationWithKeyPath:key];
-    animation.mass = 1.0;
-    animation.stiffness = pow(2.0 * M_PI / response, 2.0);
-    animation.damping = 4.0 * M_PI * damping / response;
-    animation.fromValue = from;
-    animation.toValue = to;
-    animation.duration = animation.settlingDuration;
-    [layer addAnimation:animation forKey:[@"ytkace." stringByAppendingString:key]];
-}
-
-static void YTKACEInstallMiniMask(UIView *bar) {
-    UIView *container = YTKACEPivotItemsContainer(bar);
-    UIView *glass = objc_getAssociatedObject(bar, YTKACEPivotBarGlassAssociation);
-    if (container == nil || glass == nil) return;
-    CALayer *mask = objc_getAssociatedObject(bar, YTKACEPivotBarMiniMaskAssociation);
-    if (mask == nil) {
-        mask = [CALayer layer];
-        mask.backgroundColor = UIColor.blackColor.CGColor;
-        mask.cornerCurve = kCACornerCurveContinuous;
-        objc_setAssociatedObject(bar, YTKACEPivotBarMiniMaskAssociation, mask, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    if (container.layer.mask == mask) return;
-    CGRect frame = [bar convertRect:glass.frame toView:container];
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    [mask removeAllAnimations];
-    mask.bounds = CGRectMake(0, 0, CGRectGetWidth(frame), CGRectGetHeight(frame));
-    mask.position = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
-    mask.cornerRadius = CGRectGetHeight(frame) * 0.5;
-    container.layer.mask = mask;
-    [CATransaction commit];
-}
-
-static void YTKACEUpdateMiniMask(UIView *bar, CGRect glassFrame) {
-    CALayer *mask = objc_getAssociatedObject(bar, YTKACEPivotBarMiniMaskAssociation);
-    UIView *container = YTKACEPivotItemsContainer(bar);
-    if (mask == nil || container == nil || container.layer.mask != mask) return;
-    CGRect frame = [bar convertRect:glassFrame toView:container];
-    CGRect bounds = CGRectMake(0, 0, CGRectGetWidth(frame), CGRectGetHeight(frame));
-    CGPoint position = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
-    CGFloat radius = CGRectGetHeight(frame) * 0.5;
-    if (CGRectEqualToRect(mask.bounds, bounds) && CGPointEqualToPoint(mask.position, position)) return;
-    CALayer *shown = mask.presentationLayer ?: mask;
-    CGRect fromBounds = shown.bounds;
-    CGPoint fromPosition = shown.position;
-    CGFloat fromRadius = shown.cornerRadius;
-    [CATransaction begin];
-    [CATransaction setDisableActions:YES];
-    mask.bounds = bounds;
-    mask.position = position;
-    mask.cornerRadius = radius;
-    [CATransaction commit];
-    if (YTKACEMiniMaskResponse <= 0.0) return;
-    YTKACESpringLayer(mask, @"bounds", [NSValue valueWithCGRect:fromBounds], [NSValue valueWithCGRect:bounds],
-                      YTKACEMiniMaskResponse, YTKACEMiniMaskDamping);
-    YTKACESpringLayer(mask, @"position", [NSValue valueWithCGPoint:fromPosition], [NSValue valueWithCGPoint:position],
-                      YTKACEMiniMaskResponse, YTKACEMiniMaskDamping);
-    YTKACESpringLayer(mask, @"cornerRadius", @(fromRadius), @(radius), YTKACEMiniMaskResponse, YTKACEMiniMaskDamping);
-}
-
-static void YTKACERemoveMiniMask(UIView *bar) {
-    CALayer *mask = objc_getAssociatedObject(bar, YTKACEPivotBarMiniMaskAssociation);
-    UIView *container = YTKACEPivotItemsContainer(bar);
-    if (mask != nil && container.layer.mask == mask) container.layer.mask = nil;
-}
-
-static UIImage *YTKACERenderItemIcon(UIView *item, CGRect *iconRect) {
-    CGSize size = item.bounds.size;
-    CGFloat scale = item.window.screen.scale ?: 3.0;
-    size_t width = (size_t)ceil(size.width * scale);
-    size_t height = (size_t)ceil(size.height * scale);
-    if (width == 0 || height == 0) return nil;
-    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-    CGContextRef context = CGBitmapContextCreate(NULL, width, height, 8, width * 4, space,
-        kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
-    CGColorSpaceRelease(space);
-    if (context == NULL) return nil;
-    CGContextTranslateCTM(context, 0.0, (CGFloat)height);
-    CGContextScaleCTM(context, scale, -scale);
-    NSMutableArray<UILabel *> *labels = [NSMutableArray array];
-    YTKACECollectLabels(item, labels);
-    NSMutableArray<NSNumber *> *opacity = [NSMutableArray array];
-    for (UILabel *label in labels) {
-        [opacity addObject:@(label.layer.opacity)];
-        label.layer.opacity = 0.0;
-    }
-    CGFloat alpha = item.alpha;
-    item.layer.opacity = 1.0;
-    [item.layer renderInContext:context];
-    item.layer.opacity = (float)alpha;
-    for (NSUInteger index = 0; index < labels.count; index++) {
-        labels[index].layer.opacity = opacity[index].floatValue;
-    }
-    uint8_t *pixels = (uint8_t *)CGBitmapContextGetData(context);
-    size_t minX = width, minY = height, maxX = 0, maxY = 0;
-    for (size_t y = 0; y < height; y++) {
-        for (size_t x = 0; x < width; x++) {
-            if (pixels[(y * width + x) * 4 + 3] < 24) continue;
-            minX = MIN(minX, x); maxX = MAX(maxX, x);
-            minY = MIN(minY, y); maxY = MAX(maxY, y);
-        }
-    }
-    CGImageRef full = CGBitmapContextCreateImage(context);
-    CGContextRelease(context);
-    if (full == NULL || maxX < minX || maxY < minY) {
-        if (full != NULL) CGImageRelease(full);
-        return nil;
-    }
-    CGRect pixelsRect = CGRectMake(minX, minY, maxX - minX + 1, maxY - minY + 1);
-    CGImageRef cropped = CGImageCreateWithImageInRect(full, pixelsRect);
-    CGImageRelease(full);
-    if (cropped == NULL) return nil;
-    UIImage *image = [UIImage imageWithCGImage:cropped scale:scale orientation:UIImageOrientationUp];
-    CGImageRelease(cropped);
-    if (iconRect != NULL) {
-        *iconRect = CGRectMake(pixelsRect.origin.x / scale, pixelsRect.origin.y / scale,
-                               pixelsRect.size.width / scale, pixelsRect.size.height / scale);
-    }
-    return image;
-}
-
-static UIImageView *YTKACEMiniIcon(UIView *bar) {
-    UIImageView *icon = objc_getAssociatedObject(bar, YTKACEPivotBarMiniIconAssociation);
-    if (icon == nil) {
-        icon = [UIImageView new];
-        icon.userInteractionEnabled = NO;
-        icon.hidden = YES;
-        objc_setAssociatedObject(bar, YTKACEPivotBarMiniIconAssociation, icon, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    return icon;
-}
-
-static CGPoint YTKACEMiniIconHome(UIView *bar, UIView *glass, UIView *selected) {
-    NSValue *stored = objc_getAssociatedObject(bar, YTKACEPivotBarMiniIconRectAssociation);
-    CGRect rect = stored != nil ? stored.CGRectValue : selected.bounds;
-    CGRect inBar = [selected convertRect:rect toView:bar];
-    return CGPointMake(CGRectGetMidX(inBar) - CGRectGetMinX(glass.frame),
-                       CGRectGetMidY(inBar) - CGRectGetMinY(glass.frame));
-}
-
-static void YTKACEApplyMiniAlpha(UIView *bar, BOOL minimized) {
-    BOOL applied = [objc_getAssociatedObject(bar, YTKACEPivotBarMiniAppliedAssociation) boolValue];
-    if (applied == minimized) return;
-    objc_setAssociatedObject(bar, YTKACEPivotBarMiniAppliedAssociation, minimized ? @YES : nil,
-                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    UIView *selected = YTKACESelectedPivotItem(bar);
-    UIView *pill = objc_getAssociatedObject(bar, YTKACEPivotBarPillAssociation);
-    pill.alpha = minimized ? 0.0 : 1.0;
-    for (UIView *item in YTKACESortedPivotItems(bar)) {
-        if (item != selected) item.alpha = minimized ? 0.0 : 1.0;
-    }
-}
-
-static void YTKACERestoreMiniIcon(UIView *bar) {
-    UIImageView *icon = objc_getAssociatedObject(bar, YTKACEPivotBarMiniIconAssociation);
-    if (icon != nil) icon.hidden = YES;
-    for (UIView *item in YTKACESortedPivotItems(bar)) item.alpha = 1.0;
-}
-
 static void YTKACESetBarMinimized(UIView *bar, BOOL minimized) {
     if (bar == nil || YTKACEBarMinimized(bar) == minimized) return;
-    UIView *selected = YTKACESelectedPivotItem(bar);
-    UIView *glass = objc_getAssociatedObject(bar, YTKACEPivotBarGlassAssociation);
-    if (minimized && (selected == nil || glass == nil || YTKACEShortsOnScreen(bar))) return;
-    if (minimized) {
-        CGRect rect = CGRectZero;
-        UIImage *image = YTKACERenderItemIcon(selected, &rect);
-        if (image == nil) return;
-        objc_setAssociatedObject(bar, YTKACEPivotBarMiniIconRectAssociation, [NSValue valueWithCGRect:rect],
-                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        UIImageView *icon = YTKACEMiniIcon(bar);
-        UIView *host = ((UIVisualEffectView *)glass).contentView;
-        if (icon.superview != host) [host addSubview:icon];
-        [host bringSubviewToFront:icon];
-        [UIView performWithoutAnimation:^{
-            icon.image = image;
-            icon.bounds = CGRectMake(0, 0, CGRectGetWidth(rect), CGRectGetHeight(rect));
-            icon.center = YTKACEMiniIconHome(bar, glass, selected);
-            icon.alpha = 1.0;
-            icon.hidden = NO;
-            selected.alpha = 0.0;
-        }];
-    }
+    if (minimized && (objc_getAssociatedObject(bar, YTKACEPivotBarGlassAssociation) == nil ||
+                      YTKACESelectedPivotItem(bar) == nil || YTKACEShortsOnScreen(bar))) return;
     objc_setAssociatedObject(bar, YTKACEPivotBarMinimizedAssociation, minimized ? @YES : nil,
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     YTKACEMinimizeProgress = minimized ? 1.0 : 0.0;
     YTKACESetBarScale(bar, 1.0, 0.3, 0.8);
-    YTKACEInstallMiniMask(bar);
-    __weak UIView *weakBar = bar;
-    NSTimeInterval response = minimized ? 0.36 : 0.3;
-    YTKACEMiniMaskResponse = response;
-    YTKACEMiniMaskDamping = 0.72;
-    YTKACEBarSpring(response, 0.72, 0.0, ^{
+    YTKACEBarSpring(minimized ? 0.36 : 0.3, 0.72, 0.0, ^{
         [bar setNeedsLayout];
         [bar layoutIfNeeded];
-    }, ^(__unused BOOL finished) {
-        UIView *strongBar = weakBar;
-        if (strongBar != nil && !YTKACEBarMinimized(strongBar)) YTKACERestoreMiniIcon(strongBar);
-    });
-    YTKACEMiniMaskResponse = 0.0;
-    UIImageView *miniIcon = objc_getAssociatedObject(bar, YTKACEPivotBarMiniIconAssociation);
-    YTKACEBarSpring(minimized ? 0.42 : 0.36, minimized ? 0.76 : 0.72, 0.05, ^{
-        YTKACEApplyMiniAlpha(bar, minimized);
-        if (!minimized) {
-            selected.alpha = 1.0;
-            miniIcon.alpha = 0.0;
-        }
-    }, ^(__unused BOOL finished) {
-        UIView *strongBar = weakBar;
-        if (strongBar != nil && !YTKACEBarMinimized(strongBar)) YTKACERemoveMiniMask(strongBar);
-    });
+    }, nil);
 }
 
 static void YTKACESetBarExpanded(UIView *bar, BOOL expanded) {
@@ -2747,10 +2540,6 @@ static UIView *YTKACEInlinePlayerBar(UIView *bar);
     UIView *bar = gesture.view;
     UIView *glass = objc_getAssociatedObject(bar, YTKACEPivotBarGlassAssociation);
     if (glass == nil) return NO;
-    if (YTKACEBarMinimized(bar)) {
-        YTKACESetBarMinimized(bar, NO);
-        return NO;
-    }
     CGPoint point = [gesture locationInView:bar];
     if (!CGRectContainsPoint(glass.frame, point)) return NO;
     UIView *scrub = YTKACEScrubTarget(bar, point, nil);
@@ -3321,10 +3110,6 @@ static IMP OriginalPivotBarHitTest;
 static BOOL YTKACEPivotBarPointInside(UIView *receiver, SEL selector, CGPoint point, UIEvent *event) {
     BOOL inside = OriginalPivotBarPointInside != NULL &&
         ((BOOL (*)(id, SEL, CGPoint, id))OriginalPivotBarPointInside)(receiver, selector, point, event);
-    if (YTKACEBarMinimized(receiver)) {
-        UIView *glass = objc_getAssociatedObject(receiver, YTKACEPivotBarGlassAssociation);
-        return glass != nil && CGRectContainsPoint(CGRectInset(glass.frame, -6.0, -6.0), point);
-    }
     if (inside) return YES;
     UIView *playerBar = YTKACEInlinePlayerBar(receiver);
     return playerBar != nil && CGRectContainsPoint(playerBar.frame, point);
@@ -3346,10 +3131,6 @@ static BOOL YTKACEClearStuckBarAnimations(UIView *bar) {
 }
 
 static UIView *YTKACEPivotBarHitTest(UIView *receiver, SEL selector, CGPoint point, UIEvent *event) {
-    if (YTKACEBarMinimized(receiver)) {
-        UIView *glass = objc_getAssociatedObject(receiver, YTKACEPivotBarGlassAssociation);
-        return glass != nil && CGRectContainsPoint(CGRectInset(glass.frame, -6.0, -6.0), point) ? receiver : nil;
-    }
     UIView *scrub = YTKACEScrubTarget(receiver, point, event);
     if (scrub != nil && scrub != YTKACEInlinePlayerBar(receiver)) return scrub;
     if (!CGRectContainsPoint(receiver.bounds, point)) return nil;
@@ -3741,24 +3522,22 @@ static BOOL YTKACEApplyPivotBarGlass(UIView *receiver, UIView *blur) {
         objc_setAssociatedObject(receiver, YTKACEPivotBarMinimizedAssociation, nil,
                                  OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         minimized = NO;
-        YTKACEApplyMiniAlpha(receiver, NO);
-        YTKACERestoreMiniIcon(receiver);
-        YTKACERemoveMiniMask(receiver);
     }
     if (!YTKACEMinimizeEnabled || darkBar) {
         YTKACEMinimizeProgress = 0.0;
         YTKACESetBarScale(receiver, 1.0, 0.0, 1.0);
     }
-    CGRect fullFrame = frame;
-    CGFloat circle = MIN(48.0, glassHeight);
     if (minimized) {
-        frame = CGRectMake(28.0, CGRectGetMidY(frame) - circle * 0.5, circle, circle);
+        // Shrink the shared capsule while leaving room for every visible tab.
+        CGFloat width = MIN(glassWidth, MAX(glassWidth * 0.84, (CGFloat)tabs * 44.0 + 16.0));
+        CGFloat height = MIN(glassHeight, MAX(44.0, glassHeight * 0.86));
+        frame = CGRectMake(CGRectGetMidX(frame) - width * 0.5, CGRectGetMidY(frame) - height * 0.5,
+                           width, height);
     }
     receiver.clipsToBounds = NO;
     receiver.layer.masksToBounds = NO;
     glass.frame = frame;
     glass.layer.cornerRadius = CGRectGetHeight(frame) * 0.5;
-    YTKACEUpdateMiniMask(receiver, frame);
     YTKACEApplyShortsBackdrop(receiver, darkBar);
     UIUserInterfaceStyle style = darkBar ? UIUserInterfaceStyleDark : UIUserInterfaceStyleUnspecified;
     if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleUnspecified) {
@@ -3769,13 +3548,8 @@ static BOOL YTKACEApplyPivotBarGlass(UIView *receiver, UIView *blur) {
         for (UIView *item in YTKACESortedPivotItems(receiver)) YTKACEApplyPivotItemPresentation(item);
     }
     glass.alpha = 1.0;
-    YTKACELayoutItemsInGlass(receiver, fullFrame);
-    UIImageView *miniIcon = objc_getAssociatedObject(receiver, YTKACEPivotBarMiniIconAssociation);
-    if (miniIcon != nil && !miniIcon.hidden && current != nil) {
-        miniIcon.center = minimized ? CGPointMake(CGRectGetWidth(frame) * 0.5, CGRectGetHeight(frame) * 0.5)
-                                    : YTKACEMiniIconHome(receiver, glass, current);
-    }
-    if (!minimized) YTKACEUpdateGlassPill(receiver, glass);
+    YTKACELayoutItemsInGlass(receiver, frame);
+    YTKACEUpdateGlassPill(receiver, glass);
     YTKACEInstallGlassSlide(receiver);
     return YES;
 }
