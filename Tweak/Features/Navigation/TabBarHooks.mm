@@ -1434,6 +1434,7 @@ static NSString *const YTKACETintModeKey = @"YTKACE.Preference.Tabs.SelectedTint
 static NSString *const YTKACETintColorKey = @"YTKACE.Preference.Tabs.SelectedTintColor";
 static const void *YTKACENativeTextColorAssociation = &YTKACENativeTextColorAssociation;
 static const void *YTKACENativeIconAssociation = &YTKACENativeIconAssociation;
+static const void *YTKACEDragButtonIconAssociation = &YTKACEDragButtonIconAssociation;
 static IMP OriginalPivotLabelSetTextColor;
 static NSInteger YTKACETintMode;
 static UIColor *YTKACETintColor;
@@ -1494,11 +1495,12 @@ static void YTKACEApplyDragIconColor(UIImageView *icon, UIColor *neutralColor) {
     if (neutralColor != nil && icon.image != nil) {
         if (saved == nil || icon.image != saved[1]) {
             UIImage *image = icon.image;
-            UIImage *templateImage = [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+            UIImage *neutralImage = [image imageWithTintColor:neutralColor
+                                              renderingMode:UIImageRenderingModeAlwaysOriginal];
             objc_setAssociatedObject(icon, YTKACENativeIconAssociation,
-                                     @[image, templateImage, icon.tintColor ?: neutralColor],
+                                     @[image, neutralImage, icon.tintColor ?: neutralColor],
                                      OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            icon.image = templateImage;
+            icon.image = neutralImage;
         }
         icon.tintColor = neutralColor;
         return;
@@ -1509,6 +1511,28 @@ static void YTKACEApplyDragIconColor(UIImageView *icon, UIColor *neutralColor) {
         icon.image = saved[0];
         icon.tintColor = saved[2];
     }
+}
+
+static void YTKACEApplyDragButtonIcon(UIButton *button, UIColor *neutralColor) {
+    if (button == nil) return;
+    NSArray *saved = objc_getAssociatedObject(button, YTKACEDragButtonIconAssociation);
+    UIControlState state = button.state;
+    if (saved != nil && (neutralColor == nil || [saved[0] unsignedLongLongValue] != state)) {
+        UIControlState previousState = (UIControlState)[saved[0] unsignedLongLongValue];
+        if ([button imageForState:previousState] == saved[2]) {
+            [button setImage:saved[1] == NSNull.null ? nil : saved[1] forState:previousState];
+        }
+        objc_setAssociatedObject(button, YTKACEDragButtonIconAssociation, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        saved = nil;
+    }
+    if (neutralColor == nil || button.currentImage == nil ||
+        (saved != nil && [button imageForState:state] == saved[2])) return;
+    UIImage *image = [button.currentImage imageWithTintColor:neutralColor
+                                              renderingMode:UIImageRenderingModeAlwaysOriginal];
+    id original = [button imageForState:state] ?: (id)NSNull.null;
+    objc_setAssociatedObject(button, YTKACEDragButtonIconAssociation, @[@(state), original, image],
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [button setImage:image forState:state];
 }
 
 static void YTKACEApplyTabTint(UIView *item) {
@@ -1536,13 +1560,16 @@ static void YTKACEApplyTabTint(UIView *item) {
         YTKACEFindPhotoView(item) != nil;
     BOOL tintIcon = tinted && YTKACETintMode == 2 && !avatar;
     UIColor *neutral = dragOut && YTKACETintMode == 2 && !avatar ? YTKACETabForegroundColor(item) : nil;
+    id control = YTKACEValue(item, @"navigationButton");
+    UIButton *button = [control isKindOfClass:UIButton.class] ? control : nil;
+    YTKACEApplyDragButtonIcon(button, neutral);
     for (NSNumber *tag in @[@0x59414345, @(YTKACEExtraIconTag)]) {
         UIView *custom = [item viewWithTag:tag.integerValue];
         if (![custom isKindOfClass:UIImageView.class]) continue;
         YTKACEApplyDragIconColor((UIImageView *)custom, neutral);
         if (tintIcon) custom.tintColor = YTKACETintColor;
     }
-    UIImageView *icon = YTKACEFindImageView(item);
+    UIImageView *icon = button.imageView ?: YTKACEFindImageView(item);
     YTKACEApplyDragIconColor(icon, neutral);
     if (YTKACEStencilRendering && tintIcon && icon.image.renderingMode == UIImageRenderingModeAlwaysTemplate) {
         icon.tintColor = YTKACETintColor;
