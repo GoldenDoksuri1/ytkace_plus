@@ -195,7 +195,7 @@ static NSURL *YTKACEOpenLinkClipboardURL(void) {
             ? UIGestureRecognizerStateCancelled : UIGestureRecognizerStateFailed;
         return;
     }
-    _touchStart = [touches.anyObject locationInView:self.view];
+    _touchStart = [touches.anyObject locationInView:self.view.window];
     UIImpactFeedbackGenerator *feedback =
         [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
     [feedback prepare];
@@ -214,7 +214,7 @@ static NSURL *YTKACEOpenLinkClipboardURL(void) {
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     [super touchesMoved:touches withEvent:event];
     if (self.state != UIGestureRecognizerStatePossible) return;
-    CGPoint point = [touches.anyObject locationInView:self.view];
+    CGPoint point = [touches.anyObject locationInView:self.view.window];
     CGFloat dx = point.x - _touchStart.x;
     CGFloat dy = point.y - _touchStart.y;
     if (dx * dx + dy * dy > 100.0) self.state = UIGestureRecognizerStateFailed;
@@ -239,6 +239,10 @@ static NSURL *YTKACEOpenLinkClipboardURL(void) {
 }
 
 @end
+
+BOOL YTKACEIsHomeOpenLinkGesture(UIGestureRecognizer *gesture) {
+    return [gesture isKindOfClass:YTKACEHomeLinkHold.class];
+}
 
 @interface YTKACEHomeLinkPopover : UIViewController
 @property(nonatomic, weak) UIView *homeTab;
@@ -337,9 +341,9 @@ static NSURL *YTKACEOpenLinkClipboardURL(void) {
     UIPopoverPresentationController *popover = menu.popoverPresentationController;
     popover.delegate = self;
     popover.sourceView = window;
-    CGRect anchor = CGRectMake(CGRectGetMidX(tab.bounds), CGRectGetMinY(tab.bounds), 1, 1);
-    popover.sourceRect = [tab convertRect:anchor toView:window];
+    popover.sourceRect = YTKACEHomeOpenLinkPopoverAnchor(tab, window);
     popover.permittedArrowDirections = UIPopoverArrowDirectionDown;
+    YTKACECancelHomeOpenLinkTabSlide(tab);
     [feedback impactOccurred];
     [presenter presentViewController:menu animated:NO completion:nil];
 }

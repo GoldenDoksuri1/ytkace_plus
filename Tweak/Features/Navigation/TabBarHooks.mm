@@ -2547,12 +2547,16 @@ static UIView *YTKACEInlinePlayerBar(UIView *bar);
     UIView *touched = [self pivotItemNearX:point.x inView:bar bar:bar];
     NSString *identifier = YTKACEPivotItemIdentifier(touched);
     if (touched != nil && identifier == nil) return NO;
-    if ([identifier isEqualToString:@"FEwhat_to_watch"] &&
-        YTKACEFeatureEnabled(@"YTKACE.Preference.Tabs.HoldHomeOpenLink")) return NO;
-    gesture.cancelsTouchesInView = touched == nil || touched != YTKACECurrentPivotItem(bar);
+    BOOL homeHoldEnabled = [identifier isEqualToString:@"FEwhat_to_watch"] &&
+        YTKACEFeatureEnabled(@"YTKACE.Preference.Tabs.HoldHomeOpenLink");
+    gesture.cancelsTouchesInView = !homeHoldEnabled && (touched == nil || touched != YTKACECurrentPivotItem(bar));
     return YES;
 }
 
+- (BOOL)gestureRecognizer:(__unused UIGestureRecognizer *)gesture
+    shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)other {
+    return YTKACEIsHomeOpenLinkGesture(other);
+}
 
 
 - (UIVisualEffectView *)lensForBar:(UIView *)bar {
@@ -3040,6 +3044,39 @@ static UIView *YTKACEInlinePlayerBar(UIView *bar);
 }
 
 @end
+
+static UIView *YTKACEGlassBarForTab(UIView *tab) {
+    for (UIView *view = tab.superview; view != nil; view = view.superview) {
+        UIView *glass = objc_getAssociatedObject(view, YTKACEPivotBarGlassAssociation);
+        if (glass.superview == view && !glass.hidden) return view;
+    }
+    return nil;
+}
+
+CGRect YTKACEHomeOpenLinkPopoverAnchor(UIView *tab, UIWindow *window) {
+    CGRect frame = [tab convertRect:tab.bounds toView:window];
+    CGFloat top = CGRectGetMinY(frame);
+    UIView *bar = YTKACEGlassBarForTab(tab);
+    UIView *glass = bar == nil ? nil : objc_getAssociatedObject(bar, YTKACEPivotBarGlassAssociation);
+    if (glass != nil) {
+        CGRect glassFrame = [glass convertRect:glass.bounds toView:window];
+        top = MIN(top, CGRectGetMinY(glassFrame)) - 6.0;
+    }
+    return CGRectMake(CGRectGetMidX(frame), MAX(0, top), 1, 1);
+}
+
+void YTKACECancelHomeOpenLinkTabSlide(UIView *tab) {
+    UIView *bar = YTKACEGlassBarForTab(tab);
+    for (UIGestureRecognizer *recognizer in bar.gestureRecognizers) {
+        if (recognizer.delegate == [YTKACEGlassSlideHandler sharedHandler] &&
+            (recognizer.state == UIGestureRecognizerStateBegan ||
+             recognizer.state == UIGestureRecognizerStateChanged)) {
+            recognizer.enabled = NO;
+            recognizer.enabled = YES;
+            break;
+        }
+    }
+}
 
 static void YTKACEInstallGlassSlide(UIView *bar) {
     for (UIGestureRecognizer *recognizer in bar.gestureRecognizers) {

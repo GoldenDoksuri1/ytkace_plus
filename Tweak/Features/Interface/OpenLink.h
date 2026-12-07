@@ -3,4 +3,7 @@
 // Adds the hold-to-open-a-link gesture to the top bar's search button (once).
 void YTKACEAttachOpenLink(UIView *searchButton);
 void YTKACEUpdateHomeOpenLinkMenu(UIView *tabItem, BOOL isHome);
+BOOL YTKACEIsHomeOpenLinkGesture(UIGestureRecognizer *gesture);
+CGRect YTKACEHomeOpenLinkPopoverAnchor(UIView *tab, UIWindow *window);
+void YTKACECancelHomeOpenLinkTabSlide(UIView *tab);
 BOOL YTKACEOpenRegularVideo(NSString *videoID, UIView *view);
