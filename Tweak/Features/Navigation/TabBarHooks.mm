@@ -2097,6 +2097,7 @@ static void YTKACELensSpring(NSTimeInterval response, CGFloat bounce, CGFloat ve
 static const void *YTKACEPivotBarExpandedAssociation = &YTKACEPivotBarExpandedAssociation;
 
 static const void *YTKACEPivotBarMinimizedAssociation = &YTKACEPivotBarMinimizedAssociation;
+static const void *YTKACEPivotBarMinimizedVisibilityAssociation = &YTKACEPivotBarMinimizedVisibilityAssociation;
 static NSString *const YTKACEMinimizeKey = @"YTKACE.Preference.Tabs.GlassMinimize";
 static __weak UIView *YTKACEMinimizeBar;
 static BOOL YTKACEMinimizeEnabled;
@@ -2198,6 +2199,18 @@ static void YTKACESetBarMinimized(UIView *bar, BOOL minimized) {
         [bar setNeedsLayout];
         [bar layoutIfNeeded];
     }, nil);
+}
+
+static void YTKACEApplyMinimizedBarVisibility(UIView *bar, UIView *glass, BOOL minimized) {
+    BOOL wasHidden = [objc_getAssociatedObject(bar, YTKACEPivotBarMinimizedVisibilityAssociation) boolValue];
+    if (!minimized && !wasHidden) return;
+    objc_setAssociatedObject(bar, YTKACEPivotBarMinimizedVisibilityAssociation, minimized ? @YES : nil,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    CGFloat alpha = minimized ? 0.0 : 1.0;
+    glass.alpha = alpha;
+    UIView *pill = objc_getAssociatedObject(bar, YTKACEPivotBarPillAssociation);
+    pill.alpha = alpha;
+    for (UIView *item in YTKACESortedPivotItems(bar)) item.alpha = alpha;
 }
 
 static void YTKACESetBarExpanded(UIView *bar, BOOL expanded) {
@@ -2539,7 +2552,7 @@ static UIView *YTKACEInlinePlayerBar(UIView *bar);
 - (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gesture {
     UIView *bar = gesture.view;
     UIView *glass = objc_getAssociatedObject(bar, YTKACEPivotBarGlassAssociation);
-    if (glass == nil) return NO;
+    if (glass == nil || YTKACEBarMinimized(bar)) return NO;
     CGPoint point = [gesture locationInView:bar];
     if (!CGRectContainsPoint(glass.frame, point)) return NO;
     UIView *scrub = YTKACEScrubTarget(bar, point, nil);
@@ -3169,6 +3182,7 @@ static BOOL YTKACEClearStuckBarAnimations(UIView *bar) {
 
 static UIView *YTKACEPivotBarHitTest(UIView *receiver, SEL selector, CGPoint point, UIEvent *event) {
     UIView *scrub = YTKACEScrubTarget(receiver, point, event);
+    if (YTKACEBarMinimized(receiver)) return scrub;
     if (scrub != nil && scrub != YTKACEInlinePlayerBar(receiver)) return scrub;
     if (!CGRectContainsPoint(receiver.bounds, point)) return nil;
     UIView *hit = OriginalPivotBarHitTest == NULL ? nil
@@ -3564,13 +3578,6 @@ static BOOL YTKACEApplyPivotBarGlass(UIView *receiver, UIView *blur) {
         YTKACEMinimizeProgress = 0.0;
         YTKACESetBarScale(receiver, 1.0, 0.0, 1.0);
     }
-    if (minimized) {
-        // Shrink the shared capsule while leaving room for every visible tab.
-        CGFloat width = MIN(glassWidth, MAX(glassWidth * 0.84, (CGFloat)tabs * 44.0 + 16.0));
-        CGFloat height = MIN(glassHeight, MAX(44.0, glassHeight * 0.86));
-        frame = CGRectMake(CGRectGetMidX(frame) - width * 0.5, CGRectGetMidY(frame) - height * 0.5,
-                           width, height);
-    }
     receiver.clipsToBounds = NO;
     receiver.layer.masksToBounds = NO;
     glass.frame = frame;
@@ -3584,9 +3591,9 @@ static BOOL YTKACEApplyPivotBarGlass(UIView *receiver, UIView *blur) {
         receiver.overrideUserInterfaceStyle = style;
         for (UIView *item in YTKACESortedPivotItems(receiver)) YTKACEApplyPivotItemPresentation(item);
     }
-    glass.alpha = 1.0;
     YTKACELayoutItemsInGlass(receiver, frame);
     YTKACEUpdateGlassPill(receiver, glass);
+    YTKACEApplyMinimizedBarVisibility(receiver, glass, minimized);
     YTKACEInstallGlassSlide(receiver);
     return YES;
 }
