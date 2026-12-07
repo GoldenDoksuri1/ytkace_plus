@@ -1488,6 +1488,29 @@ static void YTKACECollectLabels(UIView *view, NSMutableArray<UILabel *> *labels)
     }
 }
 
+static void YTKACEApplyDragIconColor(UIImageView *icon, UIColor *neutralColor) {
+    if (icon == nil) return;
+    NSArray *saved = objc_getAssociatedObject(icon, YTKACENativeIconAssociation);
+    if (neutralColor != nil && icon.image != nil) {
+        if (saved == nil || icon.image != saved[1]) {
+            UIImage *image = icon.image;
+            UIImage *templateImage = [image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+            objc_setAssociatedObject(icon, YTKACENativeIconAssociation,
+                                     @[image, templateImage, icon.tintColor ?: neutralColor],
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            icon.image = templateImage;
+        }
+        icon.tintColor = neutralColor;
+        return;
+    }
+    if (saved == nil) return;
+    objc_setAssociatedObject(icon, YTKACENativeIconAssociation, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (icon.image == saved[1]) {
+        icon.image = saved[0];
+        icon.tintColor = saved[2];
+    }
+}
+
 static void YTKACEApplyTabTint(UIView *item) {
     BOOL tinted = YTKACETintMode != 0 && YTKACEPivotItemSelected(item);
     BOOL dragOut = [objc_getAssociatedObject(item, YTKACETabDragOutAssociation) boolValue];
@@ -1512,21 +1535,18 @@ static void YTKACEApplyTabTint(UIView *item) {
     BOOL avatar = [YTKACEPivotItemIdentifier(item) isEqualToString:@"FElibrary"] &&
         YTKACEFindPhotoView(item) != nil;
     BOOL tintIcon = tinted && YTKACETintMode == 2 && !avatar;
+    UIColor *neutral = dragOut && YTKACETintMode == 2 && !avatar ? YTKACETabForegroundColor(item) : nil;
     for (NSNumber *tag in @[@0x59414345, @(YTKACEExtraIconTag)]) {
         UIView *custom = [item viewWithTag:tag.integerValue];
-        if (tintIcon && [custom isKindOfClass:UIImageView.class]) custom.tintColor = YTKACETintColor;
+        if (![custom isKindOfClass:UIImageView.class]) continue;
+        YTKACEApplyDragIconColor((UIImageView *)custom, neutral);
+        if (tintIcon) custom.tintColor = YTKACETintColor;
     }
     UIImageView *icon = YTKACEFindImageView(item);
-    if (dragOut && YTKACETintMode == 2 && !avatar) {
-        icon.tintColor = YTKACETabForegroundColor(item);
-    } else if (YTKACEStencilRendering && tintIcon && icon.image.renderingMode == UIImageRenderingModeAlwaysTemplate) {
+    YTKACEApplyDragIconColor(icon, neutral);
+    if (YTKACEStencilRendering && tintIcon && icon.image.renderingMode == UIImageRenderingModeAlwaysTemplate) {
         icon.tintColor = YTKACETintColor;
     }
-    NSArray *native = icon != nil ? objc_getAssociatedObject(icon, YTKACENativeIconAssociation) : nil;
-    if (native == nil) return;
-    objc_setAssociatedObject(icon, YTKACENativeIconAssociation, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (icon.image == native[1]) icon.image = native[0];
-    icon.tintColor = native[2];
 }
 
 static IMP OriginalIconTintSelected;
