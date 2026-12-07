@@ -372,7 +372,7 @@ static CGSize YTKACENativePoints(UIImage *image) {
 }
 
 - (BOOL)gestureRecognizer:(__unused UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
-    return !YTKACEHomeOpenLinkOwnsTouchView(touch.view);
+    return !YTKACEIsHomeTabTouchView(touch.view);
 }
 
 - (void)avatarHeld:(UILongPressGestureRecognizer *)gesture {
