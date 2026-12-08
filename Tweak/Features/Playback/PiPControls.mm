@@ -36,6 +36,7 @@ BOOL YTKACEPiPUserStartActive(void);
 @property(nonatomic, weak) AVPictureInPictureController *nativeController;
 @property(nonatomic, assign) double fallbackRate;
 - (void)togglePiP;
+- (id)activeYouTubePlayer;
 @end
 
 @implementation YTKACEPiPCoordinator
@@ -509,6 +510,74 @@ static IMP OriginalIsPlaybackPaused;
 static const void *YTKACEPiPPausedAssociation = &YTKACEPiPPausedAssociation;
 static const NSInteger YTKACEMediaStatePlaying = 3;
 static const NSInteger YTKACEMediaStatePaused = 4;
+static const NSInteger YTKACEMediaStatePreparing = 2;
+static const NSInteger YTKACEMediaStateEnded = 6;
+
+@interface YTKACEPiPQueueTransition : NSObject
+@property(nonatomic, strong) id endedVideo;
+@property(nonatomic, assign) NSTimeInterval endedAt;
+@property(nonatomic, assign) NSUInteger pauseGeneration;
+@end
+
+@implementation YTKACEPiPQueueTransition
+@end
+
+static const void *YTKACEPiPQueueTransitionKey = &YTKACEPiPQueueTransitionKey;
+static NSUInteger YTKACEPiPQueuePauseGeneration;
+
+static BOOL YTKACEPiPQueueCanResume(AVPictureInPictureController *native) {
+    UIApplication *application = UIApplication.sharedApplication;
+    return native.isPictureInPictureActive && application.applicationState == UIApplicationStateBackground &&
+        !application.protectedDataAvailable &&
+        !YTKACEFeatureEnabled(@"YTKACE.Preference.Playback.OpenPaused");
+}
+
+static void YTKACEPiPHandleQueueTransition(id receiver, id video, NSInteger from, NSInteger to,
+                                          AVPictureInPictureController *native) {
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            YTKACEPiPHandleQueueTransition(receiver, video, from, to, native);
+        });
+        return;
+    }
+    if (native == nil) return;
+    if (!YTKACEPiPQueueCanResume(native) || to == YTKACEMediaStatePlaying) {
+        objc_setAssociatedObject(native, YTKACEPiPQueueTransitionKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
+    }
+    // The locked and unlocked queue traces both report 3 -> 6 for the outgoing item.
+    if (from == YTKACEMediaStatePlaying && to == YTKACEMediaStateEnded && video != nil) {
+        YTKACEPiPQueueTransition *transition = [YTKACEPiPQueueTransition new];
+        transition.endedVideo = video;
+        transition.endedAt = NSProcessInfo.processInfo.systemUptime;
+        transition.pauseGeneration = YTKACEPiPQueuePauseGeneration;
+        objc_setAssociatedObject(native, YTKACEPiPQueueTransitionKey, transition, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        YTKACEDebugLog(@"pip-queue-trace", @"locked PiP queue: outgoing item ended while playing");
+        return;
+    }
+    if (to != YTKACEMediaStatePaused) return;
+    YTKACEPiPQueueTransition *transition = objc_getAssociatedObject(native, YTKACEPiPQueueTransitionKey);
+    objc_setAssociatedObject(native, YTKACEPiPQueueTransitionKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (transition == nil || from != YTKACEMediaStatePreparing || video == nil || video == transition.endedVideo ||
+        transition.pauseGeneration != YTKACEPiPQueuePauseGeneration ||
+        NSProcessInfo.processInfo.systemUptime - transition.endedAt > 2.0) return;
+
+    const NSUInteger pauseGeneration = YTKACEPiPQueuePauseGeneration;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (pauseGeneration != YTKACEPiPQueuePauseGeneration || !YTKACEPiPQueueCanResume(native)) return;
+        id player = [YTKACEPiPCoordinator.sharedCoordinator activeYouTubePlayer];
+        id playback = YTKACEPiPIvar(player, "_playbackController");
+        if (YTKACEPiPIvar(playback, "_playerPIPController") != receiver) {
+            YTKACEDebugLog(@"pip-queue-trace", @"locked PiP queue: current player could not be matched");
+            return;
+        }
+        id mediaPiP = YTKACEPiPIvar(receiver, "_pipController");
+        NSNumber *paused = objc_getAssociatedObject(mediaPiP, YTKACEPiPPausedAssociation);
+        if (!paused.boolValue) return;
+        YTKACEDebugLog(@"pip-queue-trace", @"locked PiP queue: requesting play once for incoming item");
+        YTKACEPiPCall(player, @"play");
+    });
+}
 
 static void YTKACEPiPMediaStateDidChange(id receiver, SEL selector, id video, NSInteger from, NSInteger to) {
     if (YTKACEDebugLogsEnabled()) {
@@ -519,12 +588,21 @@ static void YTKACEPiPMediaStateDidChange(id receiver, SEL selector, id video, NS
             [native isKindOfClass:AVPictureInPictureController.class] && native.isPictureInPictureActive);
     }
     ((void (*)(id, SEL, id, NSInteger, NSInteger))OriginalPiPMediaState)(receiver, selector, video, from, to);
-    if (to != YTKACEMediaStatePlaying && to != YTKACEMediaStatePaused) return;
     id ml = YTKACEPiPIvar(receiver, "_pipController");
     if (ml == nil) return;
-    objc_setAssociatedObject(ml, YTKACEPiPPausedAssociation, @(to == YTKACEMediaStatePaused), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    // iOS asks again only when told to; PiP being open is YouTube's to update.
     AVPictureInPictureController *avpip = YTKACEPiPIvar(ml, "_pictureInPictureController");
+    if (to != YTKACEMediaStatePlaying && to != YTKACEMediaStatePaused) {
+        if (from == YTKACEMediaStatePlaying && to == YTKACEMediaStateEnded &&
+            [avpip isKindOfClass:AVPictureInPictureController.class]) {
+            YTKACEPiPHandleQueueTransition(receiver, video, from, to, avpip);
+        }
+        return;
+    }
+    objc_setAssociatedObject(ml, YTKACEPiPPausedAssociation, @(to == YTKACEMediaStatePaused), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if ([avpip isKindOfClass:AVPictureInPictureController.class]) {
+        YTKACEPiPHandleQueueTransition(receiver, video, from, to, avpip);
+    }
+    // iOS asks again only when told to; PiP being open is YouTube's to update.
     if ([avpip isKindOfClass:AVPictureInPictureController.class] && !avpip.isPictureInPictureActive &&
         [avpip respondsToSelector:@selector(invalidatePlaybackState)]) {
         [avpip invalidatePlaybackState];
@@ -618,6 +696,11 @@ static void YTKACEPiPTraceYouTubePlay(id player, SEL selector) {
 }
 
 static void YTKACEPiPTraceYouTubePause(id player, SEL selector) {
+    if ([NSThread isMainThread]) {
+        ++YTKACEPiPQueuePauseGeneration;
+    } else {
+        dispatch_async(dispatch_get_main_queue(), ^{ ++YTKACEPiPQueuePauseGeneration; });
+    }
     YTKACEDebugLog(@"pip-queue-trace", @"t=%.3f YouTube pause requested", NSProcessInfo.processInfo.systemUptime);
     ((void (*)(id, SEL))OriginalPiPTraceYouTubePause)(player, selector);
 }
