@@ -511,6 +511,13 @@ static const NSInteger YTKACEMediaStatePlaying = 3;
 static const NSInteger YTKACEMediaStatePaused = 4;
 
 static void YTKACEPiPMediaStateDidChange(id receiver, SEL selector, id video, NSInteger from, NSInteger to) {
+    if (YTKACEDebugLogsEnabled()) {
+        id mediaPiP = YTKACEPiPIvar(receiver, "_pipController");
+        AVPictureInPictureController *native = YTKACEPiPIvar(mediaPiP, "_pictureInPictureController");
+        YTKACEDebugLog(@"pip-queue-trace", @"t=%.3f media %ld -> %ld pipActive=%d",
+            NSProcessInfo.processInfo.systemUptime, (long)from, (long)to,
+            [native isKindOfClass:AVPictureInPictureController.class] && native.isPictureInPictureActive);
+    }
     ((void (*)(id, SEL, id, NSInteger, NSInteger))OriginalPiPMediaState)(receiver, selector, video, from, to);
     if (to != YTKACEMediaStatePlaying && to != YTKACEMediaStatePaused) return;
     id ml = YTKACEPiPIvar(receiver, "_pipController");
@@ -568,6 +575,7 @@ BOOL YTKACEPiPUserStartActive(void) {
 }
 
 static void YTKACEPiPDidStop(id receiver, SEL selector) {
+    YTKACEDebugLog(@"pip-queue-trace", @"t=%.3f native PiP did stop", NSProcessInfo.processInfo.systemUptime);
     const BOOL previous = YTKACEPiPStopping;
     YTKACEPiPStopping = YES;
     ((void (*)(id, SEL))OriginalPiPDidStop)(receiver, selector);
@@ -575,6 +583,8 @@ static void YTKACEPiPDidStop(id receiver, SEL selector) {
 }
 
 static void YTKACEPiPDeactivate(id receiver, SEL selector) {
+    YTKACEDebugLog(@"pip-queue-trace", @"t=%.3f PiP deactivation requested skipped=%d",
+                  NSProcessInfo.processInfo.systemUptime, YTKACEPiPStopping);
     if (YTKACEPiPStopping) return;
     ((void (*)(id, SEL))OriginalPiPDeactivate)(receiver, selector);
 }
@@ -597,7 +607,60 @@ static void YTKACEPiPFailed(id receiver, SEL selector, AVPictureInPictureControl
     ((void (*)(id, SEL, id, id))OriginalPiPFailed)(receiver, selector, controller, error);
 }
 
+static IMP OriginalPiPTraceYouTubePlay;
+static IMP OriginalPiPTraceYouTubePause;
+static IMP OriginalPiPTraceAVPlay;
+static IMP OriginalPiPTraceAVPause;
+
+static void YTKACEPiPTraceYouTubePlay(id player, SEL selector) {
+    YTKACEDebugLog(@"pip-queue-trace", @"t=%.3f YouTube play requested", NSProcessInfo.processInfo.systemUptime);
+    ((void (*)(id, SEL))OriginalPiPTraceYouTubePlay)(player, selector);
+}
+
+static void YTKACEPiPTraceYouTubePause(id player, SEL selector) {
+    YTKACEDebugLog(@"pip-queue-trace", @"t=%.3f YouTube pause requested", NSProcessInfo.processInfo.systemUptime);
+    ((void (*)(id, SEL))OriginalPiPTraceYouTubePause)(player, selector);
+}
+
+static void YTKACEPiPTraceAVPlay(AVPlayer *player, SEL selector) {
+    YTKACEDebugLog(@"pip-queue-trace", @"t=%.3f AVPlayer play rate=%.2f status=%ld",
+                  NSProcessInfo.processInfo.systemUptime, player.rate, (long)player.timeControlStatus);
+    ((void (*)(id, SEL))OriginalPiPTraceAVPlay)(player, selector);
+}
+
+static void YTKACEPiPTraceAVPause(AVPlayer *player, SEL selector) {
+    YTKACEDebugLog(@"pip-queue-trace", @"t=%.3f AVPlayer pause rate=%.2f status=%ld",
+                  NSProcessInfo.processInfo.systemUptime, player.rate, (long)player.timeControlStatus);
+    ((void (*)(id, SEL))OriginalPiPTraceAVPause)(player, selector);
+}
+
+static void YTKACEInstallPiPQueueTrace(void) {
+    YTKACEInstallInstanceHook(@"YTPlayerViewController", @"play", (IMP)YTKACEPiPTraceYouTubePlay, &OriginalPiPTraceYouTubePlay);
+    YTKACEInstallInstanceHook(@"YTPlayerViewController", @"pause", (IMP)YTKACEPiPTraceYouTubePause, &OriginalPiPTraceYouTubePause);
+    YTKACEInstallInstanceHook(@"AVPlayer", @"play", (IMP)YTKACEPiPTraceAVPlay, &OriginalPiPTraceAVPlay);
+    YTKACEInstallInstanceHook(@"AVPlayer", @"pause", (IMP)YTKACEPiPTraceAVPause, &OriginalPiPTraceAVPause);
+    NSArray<NSNotificationName> *notifications = @[
+        UIApplicationDidEnterBackgroundNotification, UIApplicationDidBecomeActiveNotification,
+        UIApplicationProtectedDataWillBecomeUnavailable, UIApplicationProtectedDataDidBecomeAvailable,
+        AVAudioSessionInterruptionNotification, AVAudioSessionRouteChangeNotification,
+        AVAudioSessionMediaServicesWereResetNotification, AVPlayerItemDidPlayToEndTimeNotification,
+        AVPlayerItemFailedToPlayToEndTimeNotification, AVPlayerItemPlaybackStalledNotification
+    ];
+    for (NSNotificationName name in notifications) {
+        [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil
+             usingBlock:^(NSNotification *notification) {
+            YTKACEDebugLog(@"pip-queue-trace", @"t=%.3f %@ interruption=%@ resumeOptions=%@ routeReason=%@ error=%@",
+                NSProcessInfo.processInfo.systemUptime, notification.name,
+                notification.userInfo[AVAudioSessionInterruptionTypeKey] ?: @"-",
+                notification.userInfo[AVAudioSessionInterruptionOptionKey] ?: @"-",
+                notification.userInfo[AVAudioSessionRouteChangeReasonKey] ?: @"-",
+                ((NSError *)notification.userInfo[AVPlayerItemFailedToPlayToEndTimeErrorKey]).domain ?: @"-");
+        }];
+    }
+}
+
 void YTKACEInstallPiPHooks(void) {
+    YTKACEInstallPiPQueueTrace();
     YTKACEInstallInstanceHook(@"MLPIPControllerImpl", @"pictureInPictureController:failedToStartPictureInPictureWithError:",
                               (IMP)YTKACEPiPFailed, &OriginalPiPFailed);
     YTKACEInstallInstanceHook(@"YTIIosMediaHotConfig", @"enablePictureInPicture",

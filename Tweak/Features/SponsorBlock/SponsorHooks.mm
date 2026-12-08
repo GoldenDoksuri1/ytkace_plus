@@ -541,6 +541,9 @@ static void YTKACEDidActivateVideo(id receiver,
                                    id playbackController,
                                    id video,
                                    id playbackData) {
+    YTKACEDebugLog(@"pip-queue-trace", @"t=%.3f video activated openPaused=%d",
+                  NSProcessInfo.processInfo.systemUptime,
+                  YTKACEFeatureEnabled(@"YTKACE.Preference.Playback.OpenPaused"));
     if (OriginalDidActivateVideo != NULL) {
         ((void (*)(id, SEL, id, id, id))OriginalDidActivateVideo)(
             receiver, selector, playbackController, video, playbackData

@@ -87,6 +87,9 @@ static void YTKACETriggerPendingAutoplay(id receiver, SEL selector) {
 
 static void YTKACEAdvanceToNext(id receiver, SEL selector, BOOL autoplay,
                                 BOOL internalTransition, id unplayableVideoID) {
+    YTKACEDebugLog(@"pip-queue-trace", @"t=%.3f queue advance autoplay=%d internal=%d suppressed=%d",
+                  NSProcessInfo.processInfo.systemUptime, autoplay, internalTransition,
+                  YTKACEAutoplaySuppressed() && autoplay);
     if (YTKACEAutoplaySuppressed() && autoplay) return;
     if (OriginalAdvanceToNext != NULL) {
         ((void (*)(id, SEL, BOOL, BOOL, id))OriginalAdvanceToNext)(
