@@ -2,6 +2,7 @@
 #import "Features/Downloads/SABRDownloader.h"
 #import "Features/Downloads/DownloadLog.h"
 #import "Features/SponsorBlock/DeArrow.h"
+#import "Features/Playback/YouTubeVolume.h"
 #import "Runtime/Preferences.h"
 
 #import <UIKit/UIKit.h>
@@ -21,6 +22,8 @@ static void YTKACEInstallModules(void) {
     YTKACEInstallDeArrow();
     YTKACEInstallOLEDHooks();
     YTKACEInstallStartupHooks();
+    YTKACEInstallFontHooks();
+    YTKACEInstallCommentGIFHooks();
     YTKACEInstallPremiumLogoHooks();
     YTKACEInstallBackgroundPlaybackHooks();
     YTKACEInstallSpeedHooks();
@@ -62,6 +65,7 @@ static void YTKACEInstallModules(void) {
     YTKACEInstallDuoStatusBarHooks();
     YTKACEInstallNavigationBehaviorHooks();
     YTKACEInstallPlayerGestureHooks();
+    YTKACEInstallYouTubeVolumeHooks();
     YTKACEInstallOverlayVisibilityHooks();
     YTKACEInstallContentVisibilityHooks();
     YTKACEInstallNavigationVisibilityHooks();

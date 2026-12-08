@@ -6,6 +6,7 @@
 #import "../Runtime/Preferences.h"
 #import "../Runtime/Localization.h"
 #import "../UI/Assets.h"
+#import "DuoKit.h"
 
 #import <objc/runtime.h>
 
@@ -104,6 +105,8 @@ static NSString *YTKACEPlaylistIDFromText(NSString *text) {
     if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone) {
         [rows insertObject:@"portrait" atIndex:1];
     }
+    // The Duo's own tab bar is only offered on an iPhone Duo.
+    if (DUOIsDuo()) [rows insertObject:@"duo" atIndex:0];
     [rows addObject:@"tint"];
     [rows addObject:@"tintColor"];
     return rows;
@@ -285,11 +288,13 @@ willDisplayHeaderView:(UIView *)view
                                  @"portrait": YTKACELocalized(@"Keep Tabs in Portrait"),
                                  @"homeLink": YTKACELocalized(@"Hold Home for Copied Link"),
                                  @"shorts": YTKACELocalized(@"Don't Open App in Shorts"),
+                                 @"duo": YTKACELocalized(@"iPhone Duo System Tab Bar"),
                                  };
         NSDictionary *keys = @{@"labels": @"YTKACE.Preference.Tabs.LabelsHidden",
                                @"portrait": @"YTKACE.Preference.Feed.HomePortraitOnly",
                                @"homeLink": @"YTKACE.Preference.Tabs.HoldHomeOpenLink",
                                @"shorts": @"YTKACE.Preference.Shorts.PreventAutoOpen",
+                               @"duo": @"YTKACE.Preference.Tabs.DuoNativeBar",
                                };
         cell.textLabel.text = titles[row];
         UISwitch *toggle = [UISwitch new];

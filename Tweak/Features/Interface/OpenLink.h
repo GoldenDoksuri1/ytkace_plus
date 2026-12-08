@@ -10,3 +10,7 @@ UIView *YTKACESelectedTabForHomeOpenLink(UIView *tab);
 void YTKACECancelHomeOpenLinkTabSlide(UIView *tab);
 UIVisualEffect *YTKACEMakeGlassEffect(BOOL interactive);
 BOOL YTKACEOpenRegularVideo(NSString *videoID, UIView *view);
+
+// Opens a YouTube link inside this app (watch, playlist or channel), without
+// going through iOS, which could hand it to another YouTube app.
+void YTKACEOpenYouTubeLink(NSURL *URL, UIView *view);

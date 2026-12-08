@@ -11,6 +11,7 @@ NSString * const YTKACESponsorBlockKey = @"YTKACE.Preference.SponsorBlock.Enable
 NSString * const YTKACEDownloadKey = @"YTKACE.Preference.Downloads.Enabled";
 NSString * const YTKACEBackgroundPlaybackKey = @"YTKACE.Preference.Playback.BackgroundAudio";
 NSString * const YTKACEPiPKey = @"YTKACE.Preference.Player.PiP";
+NSString * const YTKACEPiPButtonOnlyKey = @"YTKACE.Preference.Player.PiPButtonOnly";
 NSString * const YTKACEFullscreenOrientationKey = @"YTKACE.Preference.Player.FullscreenOrientation";
 NSString * const YTKACESpeedKey = @"YTKACE.Preference.Player.SpeedControls";
 NSString * const YTKACELoopKey = @"YTKACE.Preference.Player.Loop";
@@ -63,6 +64,7 @@ void YTKACERegisterDefaults(void) {
         YTKACEDownloadKey: @NO,
         YTKACEBackgroundPlaybackKey: @YES,
         YTKACEPiPKey: @NO,
+        YTKACEPiPButtonOnlyKey: @NO,
         YTKACESpeedKey: @NO,
         YTKACELoopKey: @NO,
         @"YTKACE.Preference.Player.QualityButton": @NO,
@@ -95,6 +97,8 @@ void YTKACERegisterDefaults(void) {
         @"YTKACE.Preference.Shorts.CommentsHidden": @NO,
         @"YTKACE.Preference.Shorts.LikeHidden": @NO,
         @"YTKACE.Preference.Shorts.SoundHidden": @NO,
+        @"YTKACE.Preference.Shorts.AskHidden": @NO,
+        @"YTKACE.Preference.Shorts.LensHidden": @NO,
         @"YTKACE.Preference.Shorts.LiveHidden": @NO,
         @"YTKACE.Preference.Shorts.ToRegular": @NO,
         @"YTKACE.Preference.Shorts.LiveToRegular": @NO,
@@ -146,6 +150,8 @@ void YTKACERegisterDefaults(void) {
         @"YTKACE.Preference.Posts.SaveImage": @YES,
         @"YTKACE.Preference.Downloads.SaveLocation": @0,
         @"YTKACE.Preference.Appearance.LaunchAnimationDisabled": @NO,
+        @"YTKACE.Preference.Appearance.ClassicFont": @NO,
+        @"YTKACE.Preference.Overlay.CommentGIFsHidden": @NO,
         @"YTKACE.Preference.Player.StartRate": @0,
         @"YTKACE.Preference.Player.CustomRate": @1.5,
         @"YTKACE.Preference.Playback.DoubleTapSeconds": @10.0,
